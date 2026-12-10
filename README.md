@@ -10,7 +10,7 @@ Real-time fraud rule engine for the BYTE CITY AI Hackathon (RUET CSE Fest 2K27).
 ## Run
 
 ```
-set TOKENHARBOR_API_KEYS=key1,key2,...   # comma-separated, rotated per call
+copy .env.example .env         # then paste your keys into .env (git-ignored)
 python app.py                    # PORT env var, default 8000
 python test_night_watch.py       # offline, no key needed
 python test_night_watch.py --live   # Night 0 rules compiled by the real model

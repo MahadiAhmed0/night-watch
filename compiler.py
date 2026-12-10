@@ -1,6 +1,13 @@
 """English rule text -> compiled rule {when, then, stop}. An LLM reads the condition; the outcome words are parsed here."""
 import itertools, json, os, re, sys, threading, time, urllib.request
 
+# Local .env (KEY=VALUE lines, git-ignored). Real environment variables win, so hosting settings override it.
+_env = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+if os.path.exists(_env):
+    for line in open(_env, encoding="utf-8"):
+        k, sep, v = line.strip().partition("=")
+        if sep and not k.startswith("#"): os.environ.setdefault(k.strip(), v.strip().strip("\"'"))
+
 # OpenAI-compatible endpoint (TokenHarbor). Several keys are rotated to spread the parallel per-rule calls.
 BASE_URL = os.environ.get("LLM_BASE_URL", "https://tokenharbor.ai/v1").rstrip("/")
 MODEL = os.environ.get("LLM_MODEL", "deepseek-v4.1-flash:free")
