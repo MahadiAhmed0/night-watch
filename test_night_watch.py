@@ -1,4 +1,7 @@
-"""Self-check over real HTTP: `py test_night_watch.py` (offline, rule texts pre-seeded) or `--live` (Night 0 rules compiled by the LLM; needs TOKENHARBOR_API_KEYS)."""
+"""Self-check over real HTTP.
+`py test_night_watch.py`              offline, rule texts pre-seeded
+`py test_night_watch.py --live`       Night 0 rules compiled by the LLM (needs TOKENHARBOR_API_KEYS)
+`py test_night_watch.py --url <base>` Night 0 replay + duplicates against a deployed service"""
 import copy, json, os, sys, threading, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -6,9 +9,14 @@ import compiler
 from app import serve
 
 NIGHT0 = os.path.join(os.path.dirname(__file__), "Night_Watch_Night_0.json")
-srv = serve(0)
-threading.Thread(target=srv.serve_forever, daemon=True).start()
-URL = f"http://127.0.0.1:{srv.server_address[1]}"
+REMOTE = sys.argv[sys.argv.index("--url") + 1].rstrip("/") if "--url" in sys.argv else None
+if REMOTE:
+    URL = REMOTE
+    with urllib.request.urlopen(URL + "/health", timeout=90) as r: assert json.loads(r.read()) == {"status": "ok"}
+else:
+    srv = serve(0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    URL = f"http://127.0.0.1:{srv.server_address[1]}"
 
 
 def post(body):
@@ -29,7 +37,9 @@ ATO2 = {"when": {"all": [leaf("f.mins_since_sim_swap", "lte", 60), leaf("counter
 ATO3 = {"when": {"all": [leaf("f.failed_logins_45m", "gte", 2), leaf("f.mins_since_sim_swap", "lte", 60)]},
         "then": {"decision": "HOLD", "reason": "ACCOUNT_TAKEOVER", "freeze": False}, "stop": False}
 night = json.load(open(NIGHT0, encoding="utf-8"))
+RUN_ID = int(time.time())
 for d in night["deliveries"]:
+    if REMOTE: d["event"]["session_id"] = f"S-014-{RUN_ID}"  # fresh night on every remote run
     rs = d["event"].get("rules") or d["event"].get("config", {}).get("rules")
     for r in (rs or {}).get("rules", []):
         if "--live" not in sys.argv: compiler.CACHE[r["text"]] = ATO2 if r["id"] == "R-ATO-02" else ATO3
@@ -61,6 +71,7 @@ seq6 = next(d["event"] for d in deliveries if d["event"]["seq"] == 6)
 assert post(seq6) == got[6]
 bad = copy.deepcopy(seq6); bad["amount"] = 1
 assert post(bad) == (409, {"error": "PAYLOAD_MISMATCH"})
+if REMOTE: sys.exit(print("remote", URL, ": health, Night 0 replay, duplicates ok"))
 
 # 3. A fresh night for validation, ledger, ordering
 compiler.CACHE["T-HOLD"] = {"when": leaf("event.amount", "gte", 1000), "stop": False,
