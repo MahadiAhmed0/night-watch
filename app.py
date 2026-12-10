@@ -264,8 +264,8 @@ class Session:
                 now = time.monotonic()
                 if self.gap_since is None: self.gap_since = now
                 left = self.gap_since + self.gap - now
-                if left <= 0:  # give up the missing seq and move on
-                    self.next, self.gap_since = self.next + 1, None
+                if left <= 0:  # give up the missing seqs and move on
+                    self.next, self.gap_since = min(self.pending), None  # every missing seq below the oldest waiter, at once
                 else:
                     self.cond.wait(left)
             return self.resp[seq]

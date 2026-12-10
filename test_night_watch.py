@@ -126,6 +126,9 @@ assert post(ev(7, 6)) == (409, {"error": "STALE_SEQ"})
 assert post(ev(9, 8))[1]["reason_codes"] == ["ACCOUNT_FROZEN"]
 s, b = post(ev(10, 9, type="SALARY_CREDIT", source="X"))
 assert (b["decision"], b["balance_after"]) == ("APPROVE", 77500 + 500), b  # credits land on a frozen account
+t0 = time.time()  # three seqs (11-13) missing in a row: one 1.5 s wait, not three
+assert post(ev(14, 10, type="SALARY_CREDIT", source="X"))[0] == 200 and 1.4 < time.time() - t0 < 2.5, time.time() - t0
+assert post(ev(12, 10)) == (409, {"error": "STALE_SEQ"})
 
 # 4b. Several matches: strictest decision wins; reasons only from rules with that decision; NONE dropped
 for text, dec, reason, amt in (("T-APPR", "APPROVE", "NONE", 1000), ("T-DECL-NONE", "DECLINE", "NONE", 5000),
