@@ -127,6 +127,21 @@ assert post(ev(9, 8))[1]["reason_codes"] == ["ACCOUNT_FROZEN"]
 s, b = post(ev(10, 9, type="SALARY_CREDIT", source="X"))
 assert (b["decision"], b["balance_after"]) == ("APPROVE", 77500 + 500), b  # credits land on a frozen account
 
+# 4b. Several matches: strictest decision wins; reasons only from rules with that decision; NONE dropped
+for text, dec, reason, amt in (("T-APPR", "APPROVE", "NONE", 1000), ("T-DECL-NONE", "DECLINE", "NONE", 5000),
+                               ("T-DECL-SCAM", "DECLINE", "SOCIAL_ENGINEERING_SCAM", 5000)):
+    compiler.CACHE[text] = {"when": leaf("event.amount", "gte", amt), "stop": False,
+                            "then": {"decision": dec, "reason": reason, "freeze": False}}
+multi = copy.deepcopy(start); multi["session_id"] = "T-3"
+multi["config"]["rules"]["rules"] = [{"id": i, "priority": p, "enabled": True, "text": t} for i, p, t in
+                                     (("A", 1, "T-APPR"), ("B", 2, "T-HOLD"), ("C", 3, "T-DECL-NONE"), ("D", 4, "T-DECL-SCAM"))]
+post(multi)
+b = post({**ev(2, 1, amount=2000), "session_id": "T-3"})[1]
+assert (b["decision"], b["reason_codes"], b["matched_rules"]) == ("HOLD", ["MULE_ACTIVITY"], ["A", "B"]), b
+b = post({**ev(3, 2, amount=6000), "session_id": "T-3"})[1]
+assert (b["decision"], b["reason_codes"], b["matched_rules"], b["actions"]) == (
+    "DECLINE", ["SOCIAL_ENGINEERING_SCAM"], ["A", "B", "C", "D"], []), b
+
 # 5. Rush hour: 30 concurrent withdrawals from one account never overdraw it
 rush = copy.deepcopy(start); rush["session_id"] = "T-2"; rush["config"]["rules"]["rules"] = []
 post(rush)

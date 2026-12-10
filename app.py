@@ -325,9 +325,11 @@ class Session:
                 matched.append(rule)
                 if rule["stop"]: break
         if matched:
-            # spec gap: combination of several matches is unstated; most severe decision wins
+            # organizer clarification: strictest decision wins; reasons come only from rules with that decision,
+            # in evaluation order, and NONE is dropped when any real reason is present
             decision = max((m["then"]["decision"] for m in matched), key=SEVERITY.get)
-            codes = list(dict.fromkeys(m["then"]["reason"] for m in matched if m["then"]["reason"] != "NONE")) or ["NONE"]
+            codes = list(dict.fromkeys(m["then"]["reason"] for m in matched
+                                       if m["then"]["decision"] == decision and m["then"]["reason"] != "NONE")) or ["NONE"]
         else:
             decision, codes = rs["default"][0], [rs["default"][1]]
         if decision == "HOLD":
