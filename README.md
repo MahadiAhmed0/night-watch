@@ -18,7 +18,7 @@ python test_night_watch.py --live   # Night 0 rules compiled by the real model
 
 ## Deploy (Render / Railway / Fly)
 
-- Start command: `python app.py`. Set `TOKENHARBOR_API_KEYS`. Optional: `LLM_BASE_URL` (default `https://tokenharbor.ai/v1`) and `LLM_MODEL` (default `deepseek-v4-flash`).
+- Start command: `python app.py`. Set `TOKENHARBOR_API_KEYS`. Optional: `LLM_BASE_URL` (default `https://tokenharbor.ai/v1`) and `LLM_MODEL` (default `deepseek-v4.1-flash:free`).
 - Run **exactly one instance, one process**. All state is in memory.
 - The instance must not sleep or restart during the 48-hour evaluation. A restart loses every running night. Use an always-on plan and point an uptime monitor at `/health`.
 

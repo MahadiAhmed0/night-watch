@@ -3,7 +3,7 @@ import itertools, json, os, re, sys, threading, time, urllib.request
 
 # OpenAI-compatible endpoint (TokenHarbor). Several keys are rotated to spread the parallel per-rule calls.
 BASE_URL = os.environ.get("LLM_BASE_URL", "https://tokenharbor.ai/v1").rstrip("/")
-MODEL = os.environ.get("LLM_MODEL", "deepseek-v4-flash")
+MODEL = os.environ.get("LLM_MODEL", "deepseek-v4.1-flash:free")
 KEYS = [k.strip() for k in os.environ.get("TOKENHARBOR_API_KEYS", "").split(",") if k.strip()]
 CALL_BUDGET = 6.0  # seconds for all attempts on one rule; the grader's limit is 8 s per request
 OPS = {"eq", "neq", "gt", "gte", "lt", "lte", "in", "not_in", "contains_any", "is_missing"}
