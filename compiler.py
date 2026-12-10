@@ -1,10 +1,14 @@
-"""English rule text -> compiled rule {when, then, stop}. Claude reads the condition; the outcome words are parsed here."""
-import json, re, threading
+"""English rule text -> compiled rule {when, then, stop}. An LLM reads the condition; the outcome words are parsed here."""
+import itertools, json, os, re, sys, threading, time, urllib.request
 
-MODEL = "claude-opus-5-5"
+# OpenAI-compatible endpoint (TokenHarbor). Several keys are rotated to spread the parallel per-rule calls.
+BASE_URL = os.environ.get("LLM_BASE_URL", "https://tokenharbor.ai/v1").rstrip("/")
+MODEL = os.environ.get("LLM_MODEL", "deepseek-v4-flash")
+KEYS = [k.strip() for k in os.environ.get("TOKENHARBOR_API_KEYS", "").split(",") if k.strip()]
+CALL_BUDGET = 6.0  # seconds for all attempts on one rule; the grader's limit is 8 s per request
 OPS = {"eq", "neq", "gt", "gte", "lt", "lte", "in", "not_in", "contains_any", "is_missing"}
 CACHE = {}  # rule text -> compiled rule; a text always compiles to the same rule, so it is shared by all nights
-_client, _lock = None, threading.Lock()
+_keys, _lock = itertools.cycle(KEYS or [""]), threading.Lock()
 
 SYSTEM = r"""You translate one fraud rule, spoken in English by a bank's risk desk, into an exact JSON rule.
 
@@ -126,26 +130,30 @@ def valid(c, depth=0):
     return isinstance(c.get("fact"), str) and c.get("op") in OPS
 
 
-def ask_claude(text):
-    global _client
-    import anthropic  # lazy: without the SDK or a key, compiling fails and the night falls back per Rule Language §1.8
-    with _lock:
-        if _client is None: _client = anthropic.Anthropic(timeout=6.0, max_retries=0)
-    r = _client.beta.messages.create(
-        model=MODEL, max_tokens=8000, system=SYSTEM,
-        messages=[{"role": "user", "content": text}],
-        output_config={"effort": "low"},
-        cache_control={"type": "ephemeral"},
-        betas=["server-side-fallback-2026-07-01"], fallbacks="default",
-    )
-    if r.stop_reason == "refusal": raise ValueError("refused")
-    out = "".join(b.text for b in r.content if b.type == "text")
-    return json.loads(out[out.index("{"): out.rindex("}") + 1])
+def ask_llm(text):
+    """One chat-completions call; on an error, retry with the next key while the time budget lasts."""
+    if not KEYS: raise RuntimeError("TOKENHARBOR_API_KEYS is not set")
+    body = json.dumps({"model": MODEL, "temperature": 0, "max_tokens": 2000, "messages": [
+        {"role": "system", "content": SYSTEM}, {"role": "user", "content": text}]}).encode()
+    deadline, err = time.monotonic() + CALL_BUDGET, None
+    for _ in KEYS:
+        left = deadline - time.monotonic()
+        if left < 0.5: break
+        with _lock: key = next(_keys)
+        req = urllib.request.Request(BASE_URL + "/chat/completions", body, {
+            "Content-Type": "application/json", "Authorization": f"Bearer {key}", "User-Agent": "night-watch/1.0"})
+        try:
+            with urllib.request.urlopen(req, timeout=left) as r:
+                out = json.loads(r.read())["choices"][0]["message"]["content"]
+            return json.loads(out[out.index("{"): out.rindex("}") + 1])
+        except Exception as e:
+            err = e
+    raise RuntimeError(f"LLM call failed: {err!r}")
 
 
 def compile_text(text):
     if text in CACHE: return CACHE[text]
-    c = ask_claude(text)
+    c = ask_llm(text)
     then = {**c.get("then", {}), **{k: v for k, v in outcome(text).items() if k != "stop"}}
     rule = {"when": c.get("when"), "then": then, "stop": outcome(text).get("stop", c.get("stop"))}
     if not (valid(rule["when"]) and then.get("decision") in ("APPROVE", "HOLD", "DECLINE")

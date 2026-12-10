@@ -1,24 +1,24 @@
 # Night Watch
 
 Real-time fraud rule engine for the BYTE CITY AI Hackathon (RUET CSE Fest 2K27).
-`GET /health`, `POST /decide`. Python standard-library HTTP server; the one dependency is the Anthropic SDK, which compiles the desk's English rules.
+`GET /health`, `POST /decide`. Python standard library only. An LLM (DeepSeek V4 Flash through TokenHarbor's OpenAI-compatible API) compiles the desk's English rules.
 
 - `app.py`: validation, per-night state, seq reordering with gap timeout, idempotency, ledger, decision pipeline, facts and features, rule evaluator.
-- `compiler.py`: English rule to `{when, then, stop}`. Claude (`claude-opus-5-5`) translates the condition. The outcome words (decide, reason, freeze, stop) are parsed with regexes. Results are cached by rule text.
+- `compiler.py`: English rule to `{when, then, stop}`. The LLM translates the condition, rotating across several API keys. The outcome words (decide, reason, freeze, stop) are parsed with regexes. Results are cached by rule text.
 - `test_night_watch.py`: offline self-check over real HTTP (Night 0 replay, validation, ledger, out-of-order, duplicates, 30-request burst).
 
 ## Run
 
 ```
-pip install -r requirements.txt
-set ANTHROPIC_API_KEY=...        # needed to compile rule texts
+set TOKENHARBOR_API_KEYS=key1,key2,...   # comma-separated, rotated per call
 python app.py                    # PORT env var, default 8000
-python test_night_watch.py       # no key needed
+python test_night_watch.py       # offline, no key needed
+python test_night_watch.py --live   # Night 0 rules compiled by the real model
 ```
 
 ## Deploy (Render / Railway / Fly)
 
-- Start command: `python app.py`. Set `ANTHROPIC_API_KEY`.
+- Start command: `python app.py`. Set `TOKENHARBOR_API_KEYS`. Optional: `LLM_BASE_URL` (default `https://tokenharbor.ai/v1`) and `LLM_MODEL` (default `deepseek-v4-flash`).
 - Run **exactly one instance, one process**. All state is in memory.
 - The instance must not sleep or restart during the 48-hour evaluation. A restart loses every running night. Use an always-on plan and point an uptime monitor at `/health`.
 

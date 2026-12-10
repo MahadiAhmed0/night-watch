@@ -1,5 +1,5 @@
-"""Offline self-check over real HTTP: `py test_night_watch.py`. Rule texts are pre-seeded in the compile cache, so no API key is needed."""
-import copy, json, os, threading, time, urllib.request
+"""Self-check over real HTTP: `py test_night_watch.py` (offline, rule texts pre-seeded) or `--live` (Night 0 rules compiled by the LLM; needs TOKENHARBOR_API_KEYS)."""
+import copy, json, os, sys, threading, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import compiler
@@ -31,7 +31,8 @@ ATO3 = {"when": {"all": [leaf("f.failed_logins_45m", "gte", 2), leaf("f.mins_sin
 night = json.load(open(NIGHT0, encoding="utf-8"))
 for d in night["deliveries"]:
     rs = d["event"].get("rules") or d["event"].get("config", {}).get("rules")
-    for r in (rs or {}).get("rules", []): compiler.CACHE[r["text"]] = ATO2 if r["id"] == "R-ATO-02" else ATO3
+    for r in (rs or {}).get("rules", []):
+        if "--live" not in sys.argv: compiler.CACHE[r["text"]] = ATO2 if r["id"] == "R-ATO-02" else ATO3
 
 # 1. Night 0 replay, out-of-order wave sent concurrently in the given order
 got = {}
